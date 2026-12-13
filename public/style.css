@@ -1870,8 +1870,8 @@ dialog .ends-row { margin-top: 12px; }
 .board-col.drop { outline: 2px dashed var(--moss); outline-offset: -4px; }
 .board-col h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
 .board-cards { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.board-card { padding: 10px 12px; border: 1px solid var(--mist); border-left: 4px solid var(--cat, var(--mist)); border-radius: var(--radius-small); background: var(--paper); cursor: grab; }
-.board-card:hover { border-color: var(--stone); border-left-color: var(--cat, var(--stone)); }
+.board-card { padding: 10px 12px; border: 1px solid var(--mist); border-radius: var(--radius-small); background: var(--paper); cursor: grab; }
+.board-card:hover { border-color: var(--stone); }
 .board-card.dragging { opacity: 0.4; }
 .board-card.overdue .chip { color: var(--marigold-ink); font-weight: 600; }
 .board-col[data-col="done"] .board-title { color: var(--stone); text-decoration: line-through; }
