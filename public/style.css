@@ -888,10 +888,12 @@ body.wide-editor .editor-preview > *,
 .editor-preview > .table-scroll, .editor-preview-side > .table-scroll {
   width: fit-content;
   max-width: 100%;
-  margin: 1.2em 0;
+  margin: 1.4em 0;
   overflow-x: auto;
-  border: 1px solid var(--mist);
-  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--pine) 28%, var(--mist));
+  border-radius: var(--radius-big);
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .editor-preview table, .editor-preview-side table {
@@ -903,25 +905,33 @@ body.wide-editor .editor-preview > *,
 
 .editor-preview th, .editor-preview td,
 .editor-preview-side th, .editor-preview-side td {
-  padding: 8px 14px;
-  border: 1px solid var(--mist);
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--mist);
 }
 
-/* first and last row/column share the box's border instead of doubling it */
-.editor-preview tr > :first-child, .editor-preview-side tr > :first-child { border-left: 0; }
-.editor-preview tr > :last-child, .editor-preview-side tr > :last-child { border-right: 0; }
 .editor-preview thead tr:first-child > *, .editor-preview-side thead tr:first-child > * { border-top: 0; }
-.editor-preview tbody tr:last-child > *, .editor-preview-side tbody tr:last-child > * { border-bottom: 0; }
 
 .editor-preview th, .editor-preview-side th {
-  background: var(--moss-soft);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--pine) 14%, var(--paper));
+  border-bottom: 2px solid color-mix(in srgb, var(--pine) 45%, var(--paper));
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
 /* left unless the markdown says otherwise (:---: and ---: set align or text-align) */
 .editor-preview th:not([align]):not([style]), .editor-preview-side th:not([align]):not([style]) { text-align: left; }
-.editor-preview tbody tr:nth-child(even), .editor-preview-side tbody tr:nth-child(even) { background: var(--snow); }
+.editor-preview tbody tr:nth-child(even), .editor-preview-side tbody tr:nth-child(even) { background: color-mix(in srgb, var(--granite) 4%, var(--paper)); }
+.editor-preview tbody tr:hover, .editor-preview-side tbody tr:hover { background: color-mix(in srgb, var(--moss) 14%, var(--paper)); }
+
+@media (prefers-color-scheme: dark) {
+  .editor-preview > .table-scroll, .editor-preview-side > .table-scroll { background: color-mix(in srgb, var(--granite) 5%, var(--paper)); box-shadow: none; }
+  .editor-preview th, .editor-preview-side th { background: color-mix(in srgb, var(--moss) 22%, var(--paper)); border-bottom-color: var(--moss); }
+  .editor-preview tbody tr:nth-child(even), .editor-preview-side tbody tr:nth-child(even) { background: color-mix(in srgb, var(--granite) 7%, transparent); }
+}
 
 /* Mermaid diagrams */
 .editor-preview > .mermaid-box, .editor-preview-side > .mermaid-box {
@@ -1584,36 +1594,38 @@ dialog .actions {
 
 /* ================= Categories ================= */
 
-/* Eight muted colours for categories and folders. Quiet next to pine and snow: marigold stays the only
-   loud colour (today and due dates). Light and dark versions. */
-.cat-dusk { --cat: #5F7E99; }
-.cat-sage { --cat: #7B8F6E; }
-.cat-clay { --cat: #A57560; }
-.cat-heather { --cat: #86708F; }
-.cat-ash { --cat: #6E7B86; }
-.cat-sand { --cat: #A39370; }
-.cat-teal { --cat: #5E8582; }
-.cat-rose { --cat: #A07884; }
+/* Eight vivid colours for categories and folders (light and dark versions). Marigold stays reserved
+   for today and due dates. */
+.cat-dusk { --cat: #2E7DD7; }
+.cat-sage { --cat: #3FA34D; }
+.cat-clay { --cat: #E0663A; }
+.cat-heather { --cat: #8E56D6; }
+.cat-ash { --cat: #5B6B7A; }
+.cat-sand { --cat: #D79A12; }
+.cat-teal { --cat: #0FA3A3; }
+.cat-rose { --cat: #E0457B; }
 
 @media (prefers-color-scheme: dark) {
-  .cat-dusk { --cat: #8FAAC2; }
-  .cat-sage { --cat: #A3B596; }
-  .cat-clay { --cat: #C99C87; }
-  .cat-heather { --cat: #B39DBC; }
-  .cat-ash { --cat: #A0ABB4; }
-  .cat-sand { --cat: #C9BC9A; }
-  .cat-teal { --cat: #8DB3B0; }
-  .cat-rose { --cat: #C69FAA; }
+  .cat-dusk { --cat: #5AA2F0; }
+  .cat-sage { --cat: #62C26F; }
+  .cat-clay { --cat: #F2845A; }
+  .cat-heather { --cat: #B28AF0; }
+  .cat-ash { --cat: #8FA1B3; }
+  .cat-sand { --cat: #F0BB3C; }
+  .cat-teal { --cat: #3FCBCB; }
+  .cat-rose { --cat: #F26B9A; }
 }
 
 /* Calendar: tasks get a coloured checkbox, events a light tint of the colour */
 .ev.cat .box { border-color: var(--cat); }
 .fc-event.task.done .ev.cat .box { background: var(--cat); border-color: var(--cat); }
 .fc-event.task.overdue .ev.cat .box { border-color: var(--marigold); }
-.fc-event.event .ev.cat { background: color-mix(in srgb, var(--cat) 16%, transparent); }
+.fc-event.event .ev.cat { background: color-mix(in srgb, var(--cat) 30%, transparent); }
+.fc-event.task.open .ev.cat { background: color-mix(in srgb, var(--cat) 16%, transparent); }
 
 @media (prefers-color-scheme: dark) {
-  .fc-event.event .ev.cat { background: color-mix(in srgb, var(--cat) 24%, transparent); }
+  .fc-event.event .ev.cat { background: color-mix(in srgb, var(--cat) 38%, transparent); }
+  .fc-event.task.open .ev.cat { background: color-mix(in srgb, var(--cat) 24%, transparent); }
 }
 
 .cat-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--cat, var(--stone)); }
@@ -1829,7 +1841,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--mist); border-radius: 4px; backg
 }
 
 .head-buttons { display: flex; gap: 6px; }
-#new-folder { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-small); background: rgba(255, 255, 255, 0.1); color: #fff; }
+#new-folder { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-small); background: rgba(255, 255, 255, 0.1); color: #fff; }
 #new-folder svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #new-folder:hover { background: #fff; color: var(--pine-deep); }
 .ends-row[hidden], .ends-row label[hidden] { display: none; }
@@ -1839,11 +1851,43 @@ dialog .ends-row { margin-top: 12px; }
 .menu-note { margin: 0; padding: 6px 10px; font-size: 13px; color: var(--stone); }
 
 /* In the sidebar (always dark) folders use the light versions of the colours */
-#note-list .cat-dusk { --cat: #8FAAC2; } #note-list .cat-sage { --cat: #A3B596; } #note-list .cat-clay { --cat: #C99C87; }
-#note-list .cat-heather { --cat: #B39DBC; } #note-list .cat-ash { --cat: #A0ABB4; } #note-list .cat-sand { --cat: #C9BC9A; }
-#note-list .cat-teal { --cat: #8DB3B0; } #note-list .cat-rose { --cat: #C69FAA; }
+#note-list .cat-dusk { --cat: #5AA2F0; } #note-list .cat-sage { --cat: #62C26F; } #note-list .cat-clay { --cat: #F2845A; }
+#note-list .cat-heather { --cat: #B28AF0; } #note-list .cat-ash { --cat: #8FA1B3; } #note-list .cat-sand { --cat: #F0BB3C; }
+#note-list .cat-teal { --cat: #3FCBCB; } #note-list .cat-rose { --cat: #F26B9A; }
 
 /* No edge at all on calendar events: FullCalendar draws a 1px (transparent) border by default */
 .fc .fc-event { border-width: 0; }
 
 .note-link { cursor: pointer; }
+
+/* ================= Board ================= */
+
+.board-filter { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; color: var(--stone); }
+.board-filter select { padding: 5px 8px; border: 1px solid var(--mist); border-radius: var(--radius-small); background: var(--paper); color: var(--granite); }
+
+#board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 16px; padding-bottom: 24px; overflow-x: auto; }
+.board-col { display: flex; flex-direction: column; min-height: 0; padding: 12px; border: 1px solid var(--mist); border-radius: var(--radius-big); background: var(--snow); }
+.board-col.drop { outline: 2px dashed var(--moss); outline-offset: -4px; }
+.board-col h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+.board-cards { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.board-card { padding: 10px 12px; border: 1px solid var(--mist); border-left: 4px solid var(--cat, var(--mist)); border-radius: var(--radius-small); background: var(--paper); cursor: grab; }
+.board-card:hover { border-color: var(--stone); border-left-color: var(--cat, var(--stone)); }
+.board-card.dragging { opacity: 0.4; }
+.board-card.overdue .chip { color: var(--marigold-ink); font-weight: 600; }
+.board-col[data-col="done"] .board-title { color: var(--stone); text-decoration: line-through; }
+.board-title { overflow-wrap: anywhere; margin-bottom: 6px; }
+.board-card .task-meta { padding: 0; flex-wrap: wrap; }
+
+@media (max-width: 800px) {
+  #board { grid-template-columns: repeat(3, 80vw); }
+}
+
+/* Note statistics, bottom right under the editor */
+#note-stats { align-self: flex-end; padding: 6px 4px 0; font-size: 12px; color: var(--stone); font-variant-numeric: tabular-nums; }
+body.full-view #note-stats { display: none; }
+
+/* Folder arrow: down = collapsed (click to open), up = open */
+#note-list summary { list-style: none; }
+#note-list summary::-webkit-details-marker { display: none; }
+#note-list summary .chevron { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; transition: transform 0.15s; }
+#note-list details[open] > summary .chevron { transform: rotate(180deg); }

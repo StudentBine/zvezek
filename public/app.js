@@ -143,6 +143,20 @@ function fileLink(file) {
   return link;
 }
 
+// Folders the user closed are remembered in the browser
+function collapsedFolders() {
+  try { return new Set(JSON.parse(localStorage.getItem('collapsedFolders') || '[]')); } catch (err) { return new Set(); }
+}
+
+// "toggle" does not bubble, so listen while it travels down (capture)
+document.getElementById('note-list').addEventListener('toggle', (e) => {
+  const folder = e.target.dataset && e.target.dataset.folder;
+  if (!folder || e.target.tagName !== 'DETAILS') return;
+  const closed = collapsedFolders();
+  if (e.target.open) closed.delete(folder); else closed.add(folder);
+  remember('collapsedFolders', JSON.stringify(Array.from(closed)));
+}, true);
+
 // Groups notes and files by folder and draws them in the sidebar.
 // list: { path, kind, size? }. In each folder the notes come first, then the other files.
 function renderNoteList(list, snippets = {}) {
@@ -202,17 +216,18 @@ function renderNoteList(list, snippets = {}) {
       container.appendChild(ul);
     } else {
       const details = document.createElement('details');
-      details.open = true;
+      details.open = !collapsedFolders().has(folder);
       details.dataset.folder = folder;
       if (hiddenBy(folder)) details.classList.add('is-hidden');
 
       const summary = document.createElement('summary');
       summary.dataset.folder = folder;
       summary.draggable = true;
+      summary.innerHTML = '<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
       const colour = settings.folderColors[folder];
       if (colour) {
         summary.classList.add('cat-' + colour);
-        summary.innerHTML = '<svg class="folder-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/></svg>';
+        summary.innerHTML += '<svg class="folder-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/></svg>';
       }
       const name = document.createElement('span');
       name.className = 'folder-name';
@@ -845,6 +860,24 @@ editor.codemirror.setOption('extraKeys', Object.assign({}, editor.codemirror.get
   'Enter': onEnter,
 }));
 
+// Deleting or pasting lines of a numbered list: count again 1, 2, 3 ... (typing, Tab and Enter are handled elsewhere)
+let renumbering = false;
+editor.codemirror.on('change', (cm, change) => {
+  if (renumbering || !currentPath) return;
+  if (!['+delete', 'cut', 'paste', 'drag'].includes(change.origin)) return;
+  const row = Math.min(change.from.line, cm.lastLine());
+  const lines = cm.getValue().split('\n');
+  if (!ListTools.isNumbered(lines[row]) && !(row > 0 && ListTools.isNumbered(lines[row - 1]))) return;
+  const [start, end] = ListTools.findBlock(lines, row);
+  const fixed = ListTools.renumber(lines.slice(start, end + 1));
+  renumbering = true;
+  cm.operation(() => fixed.forEach((text, k) => {
+    const old = lines[start + k];
+    if (old !== text) cm.replaceRange(text, { line: start + k, ch: 0 }, { line: start + k, ch: old.length }, change.origin);   // same origin: one Undo brings back both
+  }));
+  renumbering = false;
+});
+
 editor.codemirror.on('change', (cm, change) => {
   if (change.origin === 'setValue') return; // loading a note is not an edit
   if (!currentPath) return;
@@ -853,6 +886,41 @@ editor.codemirror.on('change', (cm, change) => {
   writeDraft(currentPath, editor.value());   // every change is kept locally right away
   scheduleSave();
 });
+
+// ---------- Statistics (bottom right of the editor) ----------
+
+const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+const textBytes = new TextEncoder();
+
+let statsTotals = '';   // the whole-note numbers
+
+function refreshTotals() {
+  const text = editor.codemirror.getValue();
+  const words = countWords(text);
+  statsTotals = [
+    words.toLocaleString() + (words === 1 ? ' word' : ' words'),
+    text.length.toLocaleString() + ' characters',
+    editor.codemirror.lineCount().toLocaleString() + ' lines',
+    prettySize(textBytes.encode(text).length),
+  ].join(' · ');
+  showStats();
+}
+
+const countWords = (text) => (text.match(WORD) || []).length;
+
+// Cheap: only the selection is counted here
+function showStats() {
+  const cm = editor.codemirror;
+  let out = statsTotals;
+  if (cm.somethingSelected()) {
+    const sel = cm.getSelection();
+    out = 'Selected: ' + countWords(sel).toLocaleString() + ' words, ' + sel.length.toLocaleString() + ' characters  |  ' + out;
+  }
+  document.getElementById('note-stats').textContent = out;
+}
+
+editor.codemirror.on('change', refreshTotals);   // every keystroke, and when a note is opened
+editor.codemirror.on('cursorActivity', showStats);
 
 // ---------- Dates in the editor ----------
 // Away from the cursor, "due:2026-11-12 14:00" is drawn as the chip "Thu 12 Nov, 14:00".
@@ -2333,6 +2401,7 @@ async function refreshItems() {
   if (currentView === 'calendar') calendar.refetchEvents();   // loads the items itself
   else await loadItems();
   if (currentView === 'tasks') renderTasks();
+  if (currentView === 'board') renderBoard();
 }
 
 // ---------- Calendar ----------
@@ -2485,6 +2554,8 @@ function setupCalendar() {
       if (ok) {
         item.date = isoDate(start);
         item.time = time;
+        info.event.setProp('classNames', itemToEvent(item, 0).classNames);   // overdue colour follows the new date
+        updateOverdueBadge();
         toast(item.repeat ? 'Series moved to ' + prettyDate(item.date) : 'Moved to ' + prettyDate(item.date));
         if (item.repeat) calendar.refetchEvents();   // the faded copies move too
       } else {
@@ -2844,6 +2915,110 @@ addForm.addEventListener('submit', async (e) => {
   }
 });
 
+// ================= Board: To do / Doing / Done =================
+// "Doing" is a `status:doing` word on the task line, Done is the tick. Done cards leave the board
+// 30 days after their done: date (the line stays in the note). A schedule is a category.
+
+const BOARD_COLUMNS = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']];
+const boardColumnOf = (item) => (item.done ? 'done' : item.status === 'doing' ? 'doing' : 'todo');
+let boardDrag = null;
+
+async function moveCard(item, target) {
+  if (boardColumnOf(item) === target) return;
+  const changes = target === 'done' ? { done: true } : { status: target };
+  if (target !== 'done' && item.done) changes.done = false;
+  if (await updateItem(item, changes)) {
+    await loadItems();
+    renderBoard();
+  }
+}
+
+function renderBoard() {
+  const today = isoDate(new Date());
+  const cutoff = isoDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+  const select = document.getElementById('board-schedule');
+  let schedule = localStorage.getItem('boardSchedule') || '';
+  if (schedule && !categoryOf(schedule)) schedule = '';
+  select.innerHTML = '';
+  select.add(new Option('All tasks', ''));
+  for (const c of settings.categories) select.add(new Option(c.name, c.name));
+  select.value = schedule;
+
+  const lists = { todo: [], doing: [], done: [] };
+  for (const item of items) {
+    if (item.type !== 'task') continue;
+    if (schedule && (item.category || '').toLowerCase() !== schedule.toLowerCase()) continue;
+    if (item.done && !(item.doneDate && item.doneDate >= cutoff)) continue;   // older, or no done: date
+    lists[boardColumnOf(item)].push(item);
+  }
+  const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '').localeCompare(b.time || '');
+  lists.todo.sort(byDate);
+  lists.doing.sort(byDate);
+  lists.done.sort((a, b) => b.doneDate.localeCompare(a.doneDate));
+
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (const [key, name] of BOARD_COLUMNS) {
+    const column = document.createElement('section');
+    column.className = 'board-col';
+    column.dataset.col = key;
+    column.innerHTML = '<h2>' + name + ' <span class="count">' + lists[key].length + '</span></h2>';
+    const body = document.createElement('div');
+    body.className = 'board-cards';
+    for (const item of lists[key]) body.appendChild(boardCard(item, today));
+    column.appendChild(body);
+
+    column.addEventListener('dragover', (e) => { if (boardDrag) { e.preventDefault(); column.classList.add('drop'); } });
+    column.addEventListener('dragleave', (e) => { if (!column.contains(e.relatedTarget)) column.classList.remove('drop'); });
+    column.addEventListener('drop', (e) => {
+      e.preventDefault();
+      column.classList.remove('drop');
+      if (boardDrag) moveCard(boardDrag, key);
+    });
+    board.appendChild(column);
+  }
+}
+
+function boardCard(item, today) {
+  const catClass = categoryClass(item.category);
+  const card = document.createElement('div');
+  card.className = 'board-card' + (catClass ? ' cat ' + catClass : '') + (!item.done && item.date && item.date < today ? ' overdue' : '');
+  card.draggable = true;
+  card.tabIndex = 0;
+  card.addEventListener('dragstart', (e) => { boardDrag = item; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.title); card.classList.add('dragging'); });
+  card.addEventListener('dragend', () => { boardDrag = null; card.classList.remove('dragging'); });
+  card.addEventListener('click', () => openPopover(item, card));
+  card.addEventListener('keydown', (e) => { if (e.key === 'Enter') openPopover(item, card); });
+
+  const title = document.createElement('div');
+  title.className = 'board-title';
+  title.textContent = item.title;
+  card.appendChild(title);
+
+  const meta = document.createElement('div');
+  meta.className = 'task-meta';
+  if (item.category) {
+    const label = document.createElement('span');
+    label.className = 'cat-label ' + catClass;
+    label.innerHTML = '<span class="cat-dot"></span>';
+    label.append(item.category);
+    meta.appendChild(label);
+  }
+  if (item.date) {
+    const date = document.createElement('span');
+    date.className = 'chip';
+    date.textContent = DateChips.dueText(item.date, item.time);
+    meta.appendChild(date);
+  }
+  card.appendChild(meta);
+  return card;
+}
+
+document.getElementById('board-schedule').addEventListener('change', (e) => {
+  remember('boardSchedule', e.target.value);
+  renderBoard();
+});
+
 // ================= Switching views =================
 
 async function showView(name) {
@@ -2874,6 +3049,10 @@ async function showView(name) {
   if (name === 'tasks') {
     await loadItems();
     renderTasks();
+  }
+  if (name === 'board') {
+    await loadItems();
+    renderBoard();
   }
 }
 

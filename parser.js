@@ -29,6 +29,7 @@ const DATE_REGEX = /(?:📅|due:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/
 // "repeat: every week" (or "🔁 every week") up to the next marker (due:, done: ...) or the end of the line
 const REPEAT_REGEX = /(?:🔁|\brepeat:)\s*((?:(?!📅|due:|✅|done:|⏳|🛫|➕|❌).)*)/su;
 const TAG_REGEX = /(?:^|\s)#(\p{L}[\p{L}\p{N}_-]*)/u;     // "#kolokvij" (must start with a letter, so "#123" is not a tag)
+const STATUS_REGEX = /\s*\bstatus:doing\b/;     // board column of an open task (no token = To do)
 const DONE_DATE_REGEX = /\s*(?:✅|\bdone:)\s*\d{4}-\d{2}-\d{2}/;
 
 // ================= Dates (plain "YYYY-MM-DD" strings, no time zones) =================
@@ -199,7 +200,8 @@ function findDate(text) {
   if (dateMatch) title = title.replace(dateMatch[0], '');
   if (rule) title = title.replace(repeatMatch[0], '');
   if (tagMatch) title = title.replace(tagMatch[0], ' ');
-  title = title.replace(DONE_DATE_REGEX, '').replace(/\s+/g, ' ').trim();
+  const doneMatch = text.match(DONE_DATE_REGEX);
+  title = title.replace(DONE_DATE_REGEX, '').replace(STATUS_REGEX, '').replace(/\s+/g, ' ').trim();
 
   let repeat = null;
   if (rule) {
@@ -212,6 +214,8 @@ function findDate(text) {
     title: title,
     repeat: repeat,
     category: tagMatch ? tagMatch[1] : null,
+    status: STATUS_REGEX.test(text) ? 'doing' : 'todo',
+    doneDate: doneMatch ? doneMatch[0].match(/\d{4}-\d{2}-\d{2}/)[0] : null,
   };
 }
 
@@ -243,6 +247,8 @@ function parseFile(filePath, content) {
         time: info.time,
         repeat: info.repeat,
         category: info.category,
+        status: info.status,
+        doneDate: info.doneDate,
         path: filePath,
         line: i,
         raw: line,
@@ -283,6 +289,12 @@ function modernize(line) {
     .replace(/📅\s*(?=\d{4}-\d{2}-\d{2})/g, 'due:')
     .replace(/✅\s*(?=\d{4}-\d{2}-\d{2})/g, 'done:')
     .replace(/🔁\s*/g, 'repeat: ');
+}
+
+// Moves an open task to the Doing column ('doing') or back to To do (anything else)
+function setStatus(line, status) {
+  line = line.replace(STATUS_REGEX, '');
+  return status === 'doing' ? line.trimEnd() + ' status:doing' : line;
 }
 
 // Change the checkbox of a task line
@@ -333,6 +345,7 @@ function editLine(line, fields) {
   if (category) out += ' #' + category;
   if (repeat) out += ' repeat: ' + repeat;
   if (date) out += ' due:' + date + (time ? ' ' + time : '');
+  if (info.status === 'doing') out += ' status:doing';
   if (done) out += ' done:' + done[0].match(/\d{4}-\d{2}-\d{2}/)[0];
   return out;
 }
@@ -343,7 +356,7 @@ function editLine(line, fields) {
 // directly above the ticked line, which also gets ✅ and today's date.
 function completeTask(line, today) {
   const repeat = repeatOf(line);
-  if (!repeat) return [modernize(setDone(line, true))];
+  if (!repeat) return [modernize(setDone(line, true)).replace(DONE_DATE_REGEX, '').trimEnd() + ' done:' + today];   // the Board ages Done cards by this date
 
   const done = modernize(setDone(line, true)).replace(DONE_DATE_REGEX, '').trimEnd() + ' done:' + today;
   const next = nextDate(repeat.rule, repeat.date);
@@ -360,6 +373,6 @@ function reopenTask(line) {
 }
 
 module.exports = {
-  parseFile, setDone, setDate, completeTask, reopenTask,
+  parseFile, setDone, setStatus, setDate, completeTask, reopenTask,
   parseRepeat, occurrences, nextDate, repeatOf, addDays, isRealDate, modernize, editLine,
 };

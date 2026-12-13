@@ -37,6 +37,7 @@
       <button data-view="notes" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span>Notes</span></button>
       <button data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendar</span></button>
       <button data-view="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.5 2.5 4.5-5"/></svg><span>Tasks</span><span id="overdue-badge" class="badge" hidden></span></button>
+      <button data-view="board"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="4.5" height="15" rx="1.2"/><rect x="9.8" y="4.5" width="4.5" height="9" rx="1.2"/><rect x="16" y="4.5" width="4.5" height="12" rx="1.2"/></svg><span>Board</span></button>
     </nav>
 
     <input id="search" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
@@ -75,6 +76,7 @@
     <button data-view="notes" class="active" title="Notes" aria-label="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></button>
     <button data-view="calendar" title="Calendar" aria-label="Calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button>
     <button data-view="tasks" title="Tasks" aria-label="Tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.5 2.5 4.5-5"/></svg></button>
+    <button data-view="board" title="Board" aria-label="Board"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="4.5" height="15" rx="1.2"/><rect x="9.8" y="4.5" width="4.5" height="9" rx="1.2"/><rect x="16" y="4.5" width="4.5" height="12" rx="1.2"/></svg></button>
   </nav>
 
   <main>
@@ -96,6 +98,7 @@
       </div>
       <div class="editor-wrap">
         <textarea id="editor"></textarea>
+        <div id="note-stats" aria-live="off"></div>
       </div>
       <!-- Other files (images, pdf, text ...) open here, in a tab -->
       <div id="file-viewer" hidden>
@@ -136,6 +139,16 @@
       </header>
       <div id="task-groups"></div>
     </section>
+
+    <!-- Board view: To do / Doing / Done -->
+    <section id="view-board" class="view">
+      <header class="view-head">
+        <h1>Board</h1>
+        <label class="board-filter">Schedule <select id="board-schedule" aria-label="Schedule"></select></label>
+        <button class="primary" data-add>Add to Inbox</button>
+      </header>
+      <div id="board"></div>
+    </section>
   </main>
 
   <div id="scrim"></div>
@@ -144,6 +157,7 @@
     <button data-view="notes" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span>Notes</span></button>
     <button data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendar</span></button>
     <button data-view="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.5 2.5 4.5-5"/></svg><span>Tasks</span></button>
+    <button data-view="board"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="4.5" height="15" rx="1.2"/><rect x="9.8" y="4.5" width="4.5" height="9" rx="1.2"/><rect x="16" y="4.5" width="4.5" height="12" rx="1.2"/></svg><span>Board</span></button>
   </nav>
 
   <!-- Move selected notes -->

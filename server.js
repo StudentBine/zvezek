@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs/promises');
 const path = require('path');
 const { constants: fsConstants } = require('fs');
-const { parseFile, setDate, editLine, completeTask, reopenTask, repeatOf, occurrences, isRealDate, addDays } = require('./parser');
+const { parseFile, setDate, setStatus, editLine, completeTask, reopenTask, repeatOf, occurrences, isRealDate, addDays } = require('./parser');
 const { rewriteImageLinks } = require('./links');
 
 const PORT = process.env.PORT || 3000;
@@ -643,6 +643,12 @@ app.patch('/api/items', handle(async (req, res) => {
     } else if (!req.body.done) {
       newLines = [reopenTask(line)];
     }
+  }
+  // Board column: a ticked task has none, otherwise 'doing' or 'todo'
+  const status = req.body.done === true ? 'todo' : req.body.status;
+  if (status !== undefined) {
+    if (status !== 'todo' && status !== 'doing') throw new Error('Unknown status');
+    newLines = newLines.map((l) => setStatus(l, status));
   }
   if (req.body.date) {
     const last = newLines.length - 1;
