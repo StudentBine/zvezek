@@ -2922,7 +2922,7 @@ addForm.addEventListener('submit', async (e) => {
 
 // ================= Board: To do / Doing / Done =================
 // "Doing" is a `status:doing` word on the task line, Done is the tick. Done cards leave the board
-// 30 days after their done: date (the line stays in the note). A schedule is a category.
+// 7 days after their done: date (only hidden here: the note and the calendar keep them). A schedule is a category.
 
 const BOARD_COLUMNS = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']];
 const boardColumnOf = (item) => (item.done ? 'done' : item.status === 'doing' ? 'doing' : 'todo');
@@ -2940,7 +2940,7 @@ async function moveCard(item, target) {
 
 function renderBoard() {
   const today = isoDate(new Date());
-  const cutoff = isoDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+  const cutoff = isoDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
   const select = document.getElementById('board-schedule');
   let schedule = localStorage.getItem('boardSchedule') || '';
   if (schedule && !categoryOf(schedule)) schedule = '';
