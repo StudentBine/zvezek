@@ -145,6 +145,7 @@
       <header class="view-head">
         <h1>Board</h1>
         <label class="board-filter">Schedule <select id="board-schedule" aria-label="Schedule"></select></label>
+        <button class="quiet" id="plan-import-open">Import plan</button>
         <button class="primary" data-add>Add to Inbox</button>
       </header>
       <div id="board"></div>
@@ -173,6 +174,20 @@
       <div class="actions">
         <button type="button" class="quiet" id="move-cancel">Cancel</button>
         <button type="submit" class="primary">Move</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import a plan (pasted text or a .md/.txt file) -->
+  <dialog id="plan-dialog">
+    <form id="plan-form" method="dialog">
+      <h2>Import plan</h2>
+      <p class="hint flush">One task per line: <code>- [ ] Title #category due:2026-12-13 09:00 end:10:30</code>. Dates in this text replace the same dates in <code>Plan.md</code>; other days stay as they are. Lines that are not tasks are ignored.</p>
+      <textarea id="plan-text" rows="10" spellcheck="false" placeholder="Paste the plan here, or choose a file"></textarea>
+      <div class="actions">
+        <label class="quiet file-pick">Choose file <input type="file" id="plan-file" accept=".md,.txt,text/plain,text/markdown" hidden></label>
+        <button type="button" class="quiet" id="plan-cancel">Cancel</button>
+        <button type="submit" class="primary">Import</button>
       </div>
     </form>
   </dialog>

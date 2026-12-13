@@ -6,7 +6,7 @@
 //   repeat: every week       ->  "repeats every week"     (older notes: 🔁 every week)
 
 const DateChips = (function () {
-  const DUE = /(?:📅|\bdue:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/gu;
+  const DUE = /(?:📅|\bdue:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2})(?:\s+end:(\d{1,2}:\d{2}))?)?/gu;
   const DONE = /(?:✅|\bdone:)\s*(\d{4}-\d{2}-\d{2})/gu;
   const REPEAT = /(?:🔁|\brepeat:)\s*((?:(?!📅|\bdue:|✅|\bdone:).)*)/gu;
 
@@ -25,10 +25,10 @@ const DateChips = (function () {
     return date.toLocaleDateString('en-GB', options).replace(',', '');
   }
 
-  function dueText(iso, time) {
+  function dueText(iso, time, end) {
     const text = dateText(iso);
     if (!text) return '';
-    return time ? text + ', ' + time.padStart(5, '0') : text;
+    return time ? text + ', ' + time.padStart(5, '0') + (end ? '–' + end.padStart(5, '0') : '') : text;
   }
 
   // 'overdue', 'today' or '' for a due date
@@ -43,7 +43,7 @@ const DateChips = (function () {
     let m;
     DUE.lastIndex = 0;
     while ((m = DUE.exec(text))) {
-      const label = dueText(m[1], m[2]);
+      const label = dueText(m[1], m[2], m[3]);
       if (label) found.push({ from: m.index, to: m.index + m[0].length, kind: 'due', label: label, date: m[1] });
     }
     DONE.lastIndex = 0;

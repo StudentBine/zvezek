@@ -1891,3 +1891,7 @@ body.full-view #note-stats { display: none; }
 #note-list summary::-webkit-details-marker { display: none; }
 #note-list summary .chevron { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; transition: transform 0.15s; }
 #note-list details[open] > summary .chevron { transform: rotate(180deg); }
+
+/* Import plan dialog */
+#plan-text { width: min(560px, 80vw); box-sizing: border-box; padding: 10px; border: 1px solid var(--mist); border-radius: var(--radius-small); background: var(--snow); color: var(--granite); font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+.file-pick { margin-right: auto; cursor: pointer; }

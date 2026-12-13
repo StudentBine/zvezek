@@ -2416,12 +2416,16 @@ function eventStart(item, date) {
   return item.time ? date + 'T' + item.time.padStart(5, '0') : date;
 }
 
+// Only a timed item has an end (the same day)
+const eventEnd = (item, date) => (item.time && item.end ? date + 'T' + item.end.padStart(5, '0') : undefined);
+
 function itemToEvent(item, index) {
   const event = {
     id: String(index),
     title: item.title,
     allDay: !item.time,
     start: eventStart(item, item.date),
+    end: eventEnd(item, item.date),
     classNames: [item.type, item.done ? 'done' : 'open'],
     extendedProps: { item: item },
   };
@@ -2438,6 +2442,7 @@ function ghostEvent(item, index, date) {
     title: item.title,
     allDay: !item.time,
     start: eventStart(item, date),
+    end: eventEnd(item, date),
     classNames: [item.type, 'open', 'ghost'],
     editable: false,
     extendedProps: { item: item, ghost: true },
@@ -2711,7 +2716,7 @@ function taskRow(item) {
   if (item.date) {
     const date = document.createElement('span');
     date.className = 'chip';
-    date.textContent = DateChips.dueText(item.date, item.time);
+    date.textContent = DateChips.dueText(item.date, item.time, item.end);
     meta.appendChild(date);
   }
   const link = document.createElement('button');
@@ -3007,12 +3012,57 @@ function boardCard(item, today) {
   if (item.date) {
     const date = document.createElement('span');
     date.className = 'chip';
-    date.textContent = DateChips.dueText(item.date, item.time);
+    date.textContent = DateChips.dueText(item.date, item.time, item.end);
     meta.appendChild(date);
   }
   card.appendChild(meta);
   return card;
 }
+
+// ---------- Import a plan ----------
+
+const planDialog = document.getElementById('plan-dialog');
+const planText = document.getElementById('plan-text');
+
+function openPlanDialog(text = '') {
+  planText.value = text;
+  if (!planDialog.open) planDialog.showModal();
+  planText.focus();
+}
+
+async function readPlanFile(file) {
+  if (!file) return;
+  if (file.size > 1024 * 1024) { toast('That file is too big for a plan', true); return; }
+  openPlanDialog(await file.text());
+}
+
+document.getElementById('plan-import-open').addEventListener('click', () => openPlanDialog());
+document.getElementById('plan-cancel').addEventListener('click', () => planDialog.close());
+document.getElementById('plan-file').addEventListener('change', (e) => { readPlanFile(e.target.files[0]); e.target.value = ''; });
+
+// Drop a file anywhere on the Board
+const boardView = document.getElementById('view-board');
+boardView.addEventListener('dragover', (e) => { if (!boardDrag && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+boardView.addEventListener('drop', (e) => {
+  if (boardDrag || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  readPlanFile(e.dataTransfer.files[0]);
+});
+
+document.getElementById('plan-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/plan/import', { method: 'POST', body: { text: planText.value } });
+    planDialog.close();
+    toast('Imported ' + r.imported + ' tasks for ' + r.dates.length + (r.dates.length === 1 ? ' day' : ' days') + (r.skipped ? ' (' + r.skipped + ' lines skipped)' : ''));
+    await loadNotes();
+    if (currentPath === 'Plan.md') await reloadOpenNote();
+    await loadItems();
+    renderBoard();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
 
 document.getElementById('board-schedule').addEventListener('change', (e) => {
   remember('boardSchedule', e.target.value);

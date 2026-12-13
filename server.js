@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs/promises');
 const path = require('path');
 const { constants: fsConstants } = require('fs');
-const { parseFile, setDate, setStatus, editLine, completeTask, reopenTask, repeatOf, occurrences, isRealDate, addDays } = require('./parser');
+const { parseFile, importPlan, setDate, setStatus, editLine, completeTask, reopenTask, repeatOf, occurrences, isRealDate, addDays } = require('./parser');
 const { rewriteImageLinks } = require('./links');
 
 const PORT = process.env.PORT || 3000;
@@ -613,6 +613,17 @@ app.post('/api/items', handle(async (req, res) => {
   if (!content.endsWith('\n')) content += '\n';
   await writeNote(full, content + line + '\n');
   res.json({ ok: true });
+}));
+
+// Plan import: tasks with a due: date go into Plan.md, replacing the dates that are in the pasted text
+const PLAN_FILE = 'Plan.md';
+app.post('/api/plan/import', handle(async (req, res) => {
+  const full = safePath(PLAN_FILE);
+  const existing = await fs.readFile(full, 'utf8').catch(() => '');
+  const result = importPlan(existing, String(req.body.text || ''), new Date().toISOString().slice(0, 10));
+  if (!result.imported) throw new Error('No tasks found. Lines must look like "- [ ] Title due:2026-12-13 09:00 end:10:00".');
+  await writeNote(full, result.content);
+  res.json({ ok: true, dates: result.dates, imported: result.imported, skipped: result.skipped });
 }));
 
 // Update one task/event line: tick it off, or move it to another date

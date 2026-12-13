@@ -25,7 +25,8 @@
 
 const TASK_REGEX = /^(\s*)(?:[-*]|\d+[.)]) \[( |x|X)\] (.*)$/;
 const LIST_REGEX = /^(\s*)[-*] (.*)$/;
-const DATE_REGEX = /(?:📅|due:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/;
+// due:2026-12-13 11:15 end:13:00  (the end time is optional and only valid after a start time)
+const DATE_REGEX = /(?:📅|due:)\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2})(?:\s+end:(\d{1,2}:\d{2}))?)?/;
 // "repeat: every week" (or "🔁 every week") up to the next marker (due:, done: ...) or the end of the line
 const REPEAT_REGEX = /(?:🔁|\brepeat:)\s*((?:(?!📅|due:|✅|done:|⏳|🛫|➕|❌).)*)/su;
 const TAG_REGEX = /(?:^|\s)#(\p{L}[\p{L}\p{N}_-]*)/u;     // "#kolokvij" (must start with a letter, so "#123" is not a tag)
@@ -211,6 +212,7 @@ function findDate(text) {
   return {
     date: dateMatch ? dateMatch[1] : null,
     time: dateMatch ? dateMatch[2] || null : null,
+    end: dateMatch ? dateMatch[3] || null : null,
     title: title,
     repeat: repeat,
     category: tagMatch ? tagMatch[1] : null,
@@ -245,6 +247,7 @@ function parseFile(filePath, content) {
         title: info.title,
         date: info.date,
         time: info.time,
+        end: info.end,
         repeat: info.repeat,
         category: info.category,
         status: info.status,
@@ -267,6 +270,7 @@ function parseFile(filePath, content) {
           title: info.title,
           date: info.date,
           time: info.time,
+          end: info.end,
           repeat: info.repeat,
           category: info.category,
           path: filePath,
@@ -302,12 +306,26 @@ function setDone(line, done) {
   return line.replace(/\[( |x|X)\]/, done ? '[x]' : '[ ]');
 }
 
-// Change (or add) the date of a line. time can be null.
+// The end time that keeps the length of the block when it starts at newTime instead (null: no end, or a bad one).
+// shortcut: an end past midnight is cut to 23:59, no multi-day blocks.
+function shiftEnd(oldTime, oldEnd, newTime) {
+  if (!oldTime || !oldEnd || !newTime) return null;
+  const minutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const length = minutes(oldEnd) - minutes(oldTime);
+  if (length <= 0) return null;
+  const end = Math.min(minutes(newTime) + length, 23 * 60 + 59);
+  return String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
+}
+
+// Change (or add) the date of a line. time can be null (then an end time goes too).
 function setDate(line, date, time) {
   line = modernize(line);
+  const old = line.match(DATE_REGEX);
   let newDate = 'due:' + date;
   if (time) {
     newDate += ' ' + time;
+    const end = old && shiftEnd(old[2], old[3], time);
+    if (end) newDate += ' end:' + end;
   }
   if (DATE_REGEX.test(line)) {
     return line.replace(DATE_REGEX, newDate);
@@ -344,7 +362,8 @@ function editLine(line, fields) {
   let out = m[1] + title;
   if (category) out += ' #' + category;
   if (repeat) out += ' repeat: ' + repeat;
-  if (date) out += ' due:' + date + (time ? ' ' + time : '');
+  const end = time && shiftEnd(info.time, info.end, time);
+  if (date) out += ' due:' + date + (time ? ' ' + time : '') + (end ? ' end:' + end : '');
   if (info.status === 'doing') out += ' status:doing';
   if (done) out += ' done:' + done[0].match(/\d{4}-\d{2}-\d{2}/)[0];
   return out;
@@ -372,7 +391,55 @@ function reopenTask(line) {
   return modernize(setDone(line, false)).replace(DONE_DATE_REGEX, '');
 }
 
+// ================= Plan import =================
+
+const PLAN_HEADING = /^## (\d{4}-\d{2}-\d{2})\b/;
+
+// Merges a pasted plan into the text of Plan.md. Only task lines with a valid due: date are taken (meals,
+// breaks and other text are ignored). Every date in the import REPLACES that date's section; other dates stay.
+// A new line that matches an old one (same time and title) keeps its tick or status:doing.
+// Returns { content, dates, imported, skipped }.
+function importPlan(existing, text, today) {
+  const incoming = {};
+  let imported = 0;
+  let skipped = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const m = line.match(TASK_REGEX);
+    if (!m) { if (LIST_REGEX.test(line)) skipped++; continue; }
+    const info = findDate(m[3]);
+    if (!info.date || !isRealDate(info.date)) { skipped++; continue; }
+    (incoming[info.date] = incoming[info.date] || []).push(modernize(line));
+    imported++;
+  }
+
+  const preamble = [];
+  const sections = {};
+  let current = null;
+  for (const line of existing.split('\n')) {
+    const h = line.match(PLAN_HEADING);
+    if (h) { current = h[1]; sections[current] = sections[current] || []; }
+    else if (current) { if (line.trim()) sections[current].push(line); }
+    else preamble.push(line);
+  }
+
+  const keyOf = (item) => (item.time || '') + '|' + item.title.toLowerCase();
+  for (const date of Object.keys(incoming)) {
+    const old = new Map(parseFile('', (sections[date] || []).join('\n')).filter((i) => i.type === 'task').map((i) => [keyOf(i), i]));
+    sections[date] = incoming[date].map((line) => {
+      const prev = old.get(keyOf(parseFile('', line)[0]));
+      if (!prev) return line;
+      if (prev.done) return setDone(line, true).replace(DONE_DATE_REGEX, '').trimEnd() + ' done:' + (prev.doneDate || today);
+      return prev.status === 'doing' ? setStatus(line, 'doing') : line;
+    });
+  }
+
+  const head = preamble.join('\n').trim() || '# Plan';
+  const body = Object.keys(sections).sort().map((d) => '## ' + d + '\n' + sections[d].join('\n')).join('\n\n');
+  return { content: head + '\n\n' + body + '\n', dates: Object.keys(incoming).sort(), imported, skipped };
+}
+
 module.exports = {
-  parseFile, setDone, setStatus, setDate, completeTask, reopenTask,
+  importPlan, parseFile, setDone, setStatus, setDate, completeTask, reopenTask,
   parseRepeat, occurrences, nextDate, repeatOf, addDays, isRealDate, modernize, editLine,
 };
