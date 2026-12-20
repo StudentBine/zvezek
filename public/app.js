@@ -2927,6 +2927,38 @@ addForm.addEventListener('submit', async (e) => {
 const BOARD_COLUMNS = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']];
 const boardColumnOf = (item) => (item.done ? 'done' : item.status === 'doing' ? 'doing' : 'todo');
 let boardDrag = null;
+let boardSelecting = false;          // "Select" mode: click cards to tick them, then delete them together
+const boardSelected = new Set();     // "path:line" of the ticked cards
+const cardKey = (item) => item.path + ':' + item.line;
+
+function updateBoardBar() {
+  document.getElementById('board-bar').hidden = !boardSelecting;
+  document.getElementById('board-count').textContent = boardSelected.size + ' selected';
+  document.getElementById('board-delete').disabled = boardSelected.size === 0;
+  document.getElementById('board-select').classList.toggle('active', boardSelecting);
+}
+
+function setBoardSelecting(on) {
+  boardSelecting = on;
+  boardSelected.clear();
+  renderBoard();
+}
+
+document.getElementById('board-select').addEventListener('click', () => setBoardSelecting(!boardSelecting));
+document.getElementById('board-clear').addEventListener('click', () => setBoardSelecting(false));
+document.getElementById('board-delete').addEventListener('click', async () => {
+  const chosen = items.filter((i) => boardSelected.has(cardKey(i)));
+  if (!chosen.length || !confirm('Delete ' + chosen.length + ' task' + (chosen.length === 1 ? '' : 's') + ' from their notes? This cannot be undone.')) return;
+  try {
+    await api('/api/items/delete', { method: 'POST', body: { items: chosen.map((i) => ({ path: i.path, line: i.line, raw: i.raw })) } });
+    toast('Deleted ' + chosen.length);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  boardSelected.clear();
+  await loadItems();
+  renderBoard();
+});
 
 async function moveCard(item, target) {
   if (boardColumnOf(item) === target) return;
@@ -2961,6 +2993,10 @@ function renderBoard() {
   lists.doing.sort(byDate);
   lists.done.sort((a, b) => b.doneDate.localeCompare(a.doneDate));
 
+  for (const key of Array.from(boardSelected)) {       // cards that are gone (moved, deleted, hidden) leave the selection
+    if (!Object.values(lists).some((l) => l.some((i) => cardKey(i) === key))) boardSelected.delete(key);
+  }
+  updateBoardBar();
   const board = document.getElementById('board');
   board.innerHTML = '';
   for (const [key, name] of BOARD_COLUMNS) {
@@ -2968,6 +3004,19 @@ function renderBoard() {
     column.className = 'board-col';
     column.dataset.col = key;
     column.innerHTML = '<h2>' + name + ' <span class="count">' + lists[key].length + '</span></h2>';
+    if (boardSelecting && lists[key].length) {
+      // one box for the whole column (ticked when every card of it is)
+      const all = document.createElement('input');
+      all.type = 'checkbox';
+      all.className = 'col-select';
+      all.title = 'Select all in ' + name;
+      all.checked = lists[key].every((i) => boardSelected.has(cardKey(i)));
+      all.addEventListener('change', () => {
+        for (const i of lists[key]) { if (all.checked) boardSelected.add(cardKey(i)); else boardSelected.delete(cardKey(i)); }
+        renderBoard();
+      });
+      column.querySelector('h2').prepend(all);
+    }
     const body = document.createElement('div');
     body.className = 'board-cards';
     for (const item of lists[key]) body.appendChild(boardCard(item, today));
@@ -2984,16 +3033,32 @@ function renderBoard() {
   }
 }
 
+// Keeps the "select all" box of each column in step after a single card was clicked
+function renderBoardAllBoxes() {
+  document.querySelectorAll('.board-col').forEach((col) => {
+    const box = col.querySelector('.col-select');
+    if (box) box.checked = Array.from(col.querySelectorAll('.board-card')).every((c) => c.classList.contains('selected'));
+  });
+}
+
 function boardCard(item, today) {
   const catClass = categoryClass(item.category);
   const card = document.createElement('div');
   card.className = 'board-card' + (catClass ? ' cat ' + catClass : '') + (!item.done && item.date && item.date < today ? ' overdue' : '');
-  card.draggable = true;
+  card.draggable = !boardSelecting;
   card.tabIndex = 0;
+  if (boardSelecting && boardSelected.has(cardKey(item))) card.classList.add('selected');
   card.addEventListener('dragstart', (e) => { boardDrag = item; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.title); card.classList.add('dragging'); });
   card.addEventListener('dragend', () => { boardDrag = null; card.classList.remove('dragging'); });
-  card.addEventListener('click', () => openPopover(item, card));
-  card.addEventListener('keydown', (e) => { if (e.key === 'Enter') openPopover(item, card); });
+  const activate = () => {
+    if (!boardSelecting) { openPopover(item, card); return; }
+    if (boardSelected.has(cardKey(item))) boardSelected.delete(cardKey(item)); else boardSelected.add(cardKey(item));
+    card.classList.toggle('selected');
+    updateBoardBar();
+    renderBoardAllBoxes();
+  };
+  card.addEventListener('click', activate);
+  card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
 
   const title = document.createElement('div');
   title.className = 'board-title';
@@ -3024,10 +3089,55 @@ function boardCard(item, today) {
 const planDialog = document.getElementById('plan-dialog');
 const planText = document.getElementById('plan-text');
 
+// Shows what the import would do (the server reads the text but writes nothing)
+let previewTimer = null;
+let previewToken = 0;
+function schedulePlanPreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(showPlanPreview, 300);
+}
+
+async function showPlanPreview() {
+  const box = document.getElementById('plan-preview');
+  const token = ++previewToken;
+  box.innerHTML = '';
+  if (!planText.value.trim()) return;
+  let r;
+  try {
+    r = await api('/api/plan/import', { method: 'POST', body: { text: planText.value, preview: true } });
+  } catch (err) {
+    if (token === previewToken) box.textContent = err.message;
+    return;
+  }
+  if (token !== previewToken) return;          // a newer edit is already on its way
+  const summary = document.createElement('p');
+  summary.className = 'hint flush';
+  summary.textContent = r.imported
+    ? r.imported + ' tasks on ' + r.days.length + (r.days.length === 1 ? ' day' : ' days') + (r.skipped ? ', ' + r.skipped + ' lines ignored (not tasks, or a bad date)' : '')
+    : 'No tasks found.';
+  box.appendChild(summary);
+  for (const day of r.days) {
+    const h = document.createElement('h4');
+    h.textContent = DateChips.dateText(day.date) + (day.replaces ? ' · replaces ' + day.replaces + ' existing' : ' · new day');
+    box.appendChild(h);
+    const ul = document.createElement('ul');
+    for (const t of day.tasks) {
+      const li = document.createElement('li');
+      li.textContent = (t.time ? t.time.padStart(5, '0') + (t.end ? '–' + t.end.padStart(5, '0') : '') + '  ' : '') + t.title
+        + (t.category ? '  #' + t.category : '') + (t.done ? '  (kept as done)' : t.status === 'doing' ? '  (kept as doing)' : '');
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+}
+
+planText.addEventListener('input', schedulePlanPreview);
+
 function openPlanDialog(text = '') {
   planText.value = text;
   if (!planDialog.open) planDialog.showModal();
   planText.focus();
+  showPlanPreview();
 }
 
 async function readPlanFile(file) {

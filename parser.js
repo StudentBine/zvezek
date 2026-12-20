@@ -424,22 +424,26 @@ function importPlan(existing, text, today) {
   }
 
   const keyOf = (item) => (item.time || '') + '|' + item.title.toLowerCase();
-  for (const date of Object.keys(incoming)) {
-    const old = new Map(parseFile('', (sections[date] || []).join('\n')).filter((i) => i.type === 'task').map((i) => [keyOf(i), i]));
+  const days = [];
+  for (const date of Object.keys(incoming).sort()) {
+    const oldTasks = parseFile('', (sections[date] || []).join('\n')).filter((i) => i.type === 'task');
+    const old = new Map(oldTasks.map((i) => [keyOf(i), i]));
     sections[date] = incoming[date].map((line) => {
       const prev = old.get(keyOf(parseFile('', line)[0]));
       if (!prev) return line;
       if (prev.done) return setDone(line, true).replace(DONE_DATE_REGEX, '').trimEnd() + ' done:' + (prev.doneDate || today);
       return prev.status === 'doing' ? setStatus(line, 'doing') : line;
     });
+    // for the preview: what the day will hold, and how many old tasks it replaces
+    days.push({ date, replaces: oldTasks.length, tasks: sections[date].map((l) => parseFile('', l)[0]).map((t) => ({ time: t.time, end: t.end, title: t.title, category: t.category, done: t.done, status: t.status })) });
   }
 
   const head = preamble.join('\n').trim() || '# Plan';
   const body = Object.keys(sections).sort().map((d) => '## ' + d + '\n' + sections[d].join('\n')).join('\n\n');
-  return { content: head + '\n\n' + body + '\n', dates: Object.keys(incoming).sort(), imported, skipped };
+  return { content: head + '\n\n' + body + '\n', dates: days.map((d) => d.date), days, imported, skipped };
 }
 
 module.exports = {
-  importPlan, parseFile, setDone, setStatus, setDate, completeTask, reopenTask,
-  parseRepeat, occurrences, nextDate, repeatOf, addDays, isRealDate, modernize, editLine,
+  importPlan, parseFile, setStatus, setDate, completeTask, reopenTask,
+  occurrences, repeatOf, addDays, isRealDate, editLine,
 };

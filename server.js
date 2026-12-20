@@ -621,6 +621,7 @@ app.post('/api/plan/import', handle(async (req, res) => {
   const full = safePath(PLAN_FILE);
   const existing = await fs.readFile(full, 'utf8').catch(() => '');
   const result = importPlan(existing, String(req.body.text || ''), new Date().toISOString().slice(0, 10));
+  if (req.body.preview) return res.json({ days: result.days, imported: result.imported, skipped: result.skipped });   // nothing is written
   if (!result.imported) throw new Error('No tasks found. Lines must look like "- [ ] Title due:2026-12-13 09:00 end:10:00".');
   await writeNote(full, result.content);
   res.json({ ok: true, dates: result.dates, imported: result.imported, skipped: result.skipped });
@@ -669,6 +670,29 @@ app.patch('/api/items', handle(async (req, res) => {
   lines.splice(req.body.line, 1, ...newLines);
   await writeNote(full, lines.join('\n'));
   res.json({ ok: true, raw: newLines[newLines.length - 1], inserted: newLines.length - 1 });
+}));
+
+// Delete several task lines at once: [{ path, line, raw }]. Every line is checked first and nothing is
+// deleted if one of the notes changed. Lines go from the bottom up so the numbers stay right.
+app.post('/api/items/delete', handle(async (req, res) => {
+  const wanted = req.body.items;
+  if (!Array.isArray(wanted) || !wanted.length || wanted.length > 500) throw new Error('Nothing to delete');
+  const byFile = new Map();
+  for (const it of wanted) {
+    if (!byFile.has(it.path)) byFile.set(it.path, []);
+    byFile.get(it.path).push(it);
+  }
+  const files = [];
+  for (const [file, list] of byFile) {
+    const lines = (await fs.readFile(safePath(file), 'utf8')).split('\n');
+    if (list.some((it) => lines[it.line] !== it.raw)) {
+      return res.status(409).json({ error: 'A note changed in the meantime. Nothing was deleted, reload and try again.' });
+    }
+    const drop = new Set(list.map((it) => it.line));
+    files.push([file, lines.filter((_, i) => !drop.has(i))]);
+  }
+  for (const [file, lines] of files) await writeNote(safePath(file), lines.join('\n'));
+  res.json({ ok: true, deleted: wanted.length });
 }));
 
 // Delete one task/event line (same "has the note changed?" check as PATCH)

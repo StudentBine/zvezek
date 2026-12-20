@@ -1895,3 +1895,14 @@ body.full-view #note-stats { display: none; }
 /* Import plan dialog */
 #plan-text { width: min(560px, 80vw); box-sizing: border-box; padding: 10px; border: 1px solid var(--mist); border-radius: var(--radius-small); background: var(--snow); color: var(--granite); font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
 .file-pick { margin-right: auto; cursor: pointer; }
+
+/* Board: select mode and import preview */
+#board-bar { display: flex; align-items: center; gap: 10px; margin-top: -8px; font-size: 13px; color: var(--stone); }
+#board-bar[hidden] { display: none; }
+#board-bar button:disabled { opacity: 0.45; cursor: default; }
+button.quiet.active { color: var(--granite); border-color: var(--pine); }
+.board-card.selected { outline: 2px solid var(--moss); outline-offset: -2px; background: color-mix(in srgb, var(--moss) 14%, var(--paper)); }
+.col-select { width: 16px; height: 16px; margin: 0; align-self: center; accent-color: var(--pine); }
+#plan-preview { max-height: 38vh; overflow-y: auto; margin-top: 10px; font-size: 13px; }
+#plan-preview h4 { margin: 10px 0 4px; font-size: 13px; }
+#plan-preview ul { margin: 0; padding-left: 18px; color: var(--granite); }

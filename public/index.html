@@ -145,9 +145,15 @@
       <header class="view-head">
         <h1>Board</h1>
         <label class="board-filter">Schedule <select id="board-schedule" aria-label="Schedule"></select></label>
+        <button class="quiet" id="board-select">Select</button>
         <button class="quiet" id="plan-import-open">Import plan</button>
         <button class="primary" data-add>Add to Inbox</button>
       </header>
+      <div id="board-bar" hidden>
+        <span id="board-count"></span>
+        <button class="quiet danger" id="board-delete">Delete</button>
+        <button class="quiet" id="board-clear">Done selecting</button>
+      </div>
       <div id="board"></div>
     </section>
   </main>
@@ -183,7 +189,8 @@
     <form id="plan-form" method="dialog">
       <h2>Import plan</h2>
       <p class="hint flush">One task per line: <code>- [ ] Title #category due:2026-12-13 09:00 end:10:30</code>. Dates in this text replace the same dates in <code>Plan.md</code>; other days stay as they are. Lines that are not tasks are ignored.</p>
-      <textarea id="plan-text" rows="10" spellcheck="false" placeholder="Paste the plan here, or choose a file"></textarea>
+      <textarea id="plan-text" rows="8" spellcheck="false" placeholder="Paste the plan here, or choose a file"></textarea>
+      <div id="plan-preview" aria-live="polite"></div>
       <div class="actions">
         <label class="quiet file-pick">Choose file <input type="file" id="plan-file" accept=".md,.txt,text/plain,text/markdown" hidden></label>
         <button type="button" class="quiet" id="plan-cancel">Cancel</button>
