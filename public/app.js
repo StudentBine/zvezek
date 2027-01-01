@@ -2471,6 +2471,8 @@ function fitWeekHours(events) {
   if (calendar.getOption('slotMinTime') !== want) calendar.setOption('slotMinTime', want);
 }
 
+let lastCalendarRange = '';
+
 function setupCalendar() {
   calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
     initialView: localStorage.getItem('calendarView') || 'dayGridMonth',
@@ -2479,6 +2481,7 @@ function setupCalendar() {
     editable: true,
     eventStartEditable: true,
     eventDurationEditable: false,
+    eventOrder: [(a, b) => (a.item && a.item.done ? 1 : 0) - (b.item && b.item.done ? 1 : 0), 'start', '-duration', 'allDay', 'title'],   // ticked tasks at the bottom of a day
     dayMaxEvents: 8,              // "+N more" only for a really busy day
     nowIndicator: true,
     slotMinTime: '06:00:00',
@@ -2493,13 +2496,18 @@ function setupCalendar() {
 
     // Loads the items for the dates on screen (repeating items come with their dates)
     events: async (info, success, failure) => {
+      // Same dates as before (a tick, a move, a filter): keep the scroll position instead of jumping to the top
+      const scroller = document.getElementById('view-calendar');
+      const range = info.startStr + '|' + info.endStr;
+      const top = range === lastCalendarRange ? scroller.scrollTop : 0;
+      lastCalendarRange = range;
       try {
         const last = new Date(info.end);
         last.setDate(last.getDate() - 1);          // info.end is the day after the last visible day
         await loadItems(isoDate(info.start), isoDate(last));
         const events = buildEvents();
         success(events);
-        setTimeout(() => fitWeekHours(events), 0);
+        setTimeout(() => { fitWeekHours(events); scroller.scrollTop = top; }, 0);
       } catch (err) {
         failure(err);
         toast(err.message, true);
@@ -3186,6 +3194,7 @@ async function showView(name) {
   const leavingNotes = currentView === 'notes' && name !== 'notes';
   currentView = name;
   closePopover();
+  remember('view', name);
   if (name !== 'notes') document.body.classList.remove('full-view');
 
   document.querySelectorAll('[data-view]').forEach((b) => {
@@ -3407,6 +3416,7 @@ document.getElementById('category-add').addEventListener('click', async () => {
 // ================= Start =================
 
 async function start() {
+  const lastView = localStorage.getItem('view');   // read before opening a note switches to Notes
   document.body.dataset.view = 'notes';
   settings = await api('/api/settings').catch(() => settings);
   applyLookSettings();
@@ -3434,6 +3444,7 @@ async function start() {
     showNoteEditor(false);
     renderTabs();
   }
+  if (lastView && lastView !== 'notes' && document.getElementById('view-' + lastView)) await showView(lastView);
 }
 
 start();
