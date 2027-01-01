@@ -101,6 +101,7 @@ async function listNotes(dir = DATA_DIR) {
       result.push({
         path: path.relative(DATA_DIR, full).split(path.sep).join('/'),
         modified: stat.mtimeMs,
+        size: stat.size,
       });
     }
   }
@@ -539,12 +540,22 @@ app.put('/api/settings', handle(async (req, res) => {
 
 // With ?from=YYYY-MM-DD&to=YYYY-MM-DD, repeating items also get "occurrences": the other dates
 // of the series inside that range. Events: all of them. Open tasks: only the next 3.
+// Parsed tasks per note, kept until the note's time or size changes (a note edited outside Zvezek changes its time too)
+let itemCache = new Map();   // path -> { modified, size, items }
+
 app.get('/api/items', handle(async (req, res) => {
-  let items = [];
+  const items = [];
+  const fresh = new Map();
   for (const note of await listNotes()) {
-    const content = await fs.readFile(safePath(note.path), 'utf8');
-    items = items.concat(parseFile(note.path, content));
+    let cached = itemCache.get(note.path);
+    if (!cached || cached.modified !== note.modified || cached.size !== note.size) {
+      const content = await fs.readFile(safePath(note.path), 'utf8');
+      cached = { modified: note.modified, size: note.size, items: parseFile(note.path, content) };
+    }
+    fresh.set(note.path, cached);                        // deleted notes drop out of the cache here
+    for (const item of cached.items) items.push({ ...item });   // a copy: occurrences are added below
   }
+  itemCache = fresh;
 
   const { from, to } = req.query;
   if (from !== undefined || to !== undefined) {

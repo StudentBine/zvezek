@@ -2481,7 +2481,6 @@ function setupCalendar() {
     editable: true,
     eventStartEditable: true,
     eventDurationEditable: false,
-    eventOrder: [(a, b) => (a.item && a.item.done ? 1 : 0) - (b.item && b.item.done ? 1 : 0), 'start', '-duration', 'allDay', 'title'],   // ticked tasks at the bottom of a day
     dayMaxEvents: 8,              // "+N more" only for a really busy day
     nowIndicator: true,
     slotMinTime: '06:00:00',
@@ -2550,7 +2549,13 @@ function setupCalendar() {
       const item = info.event.extendedProps.item;
       if (info.jsEvent.target.classList.contains('box')) {
         if (await updateItem(item, { done: !item.done })) {
-          calendar.refetchEvents();    // a repeating task gets a new line, so load everything again
+          if (item.repeat) {
+            calendar.refetchEvents();    // a repeating task gets a new line above it, so the line numbers shift: load again
+          } else {
+            // Only this event is redrawn: no reload of every note, no redraw of the month
+            info.event.setProp('classNames', itemToEvent(item, 0).classNames);
+            updateOverdueBadge();
+          }
         }
       } else {
         openPopover(item, info.el);
